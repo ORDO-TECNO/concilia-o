@@ -14,7 +14,7 @@ export const ONBOARDING_STEPS: TourStep[] = [
   },
   {
     id: 'importar',
-    navigateTo: '/importar',
+    navigateTo: '/lancamentos?tab=importar',
     target: 'importar-upload',
     title: 'Importe seus extratos',
     description: 'Envie arquivos CSV ou OFX do banco. O sistema detecta duplicados automaticamente.',
@@ -32,13 +32,6 @@ export const ONBOARDING_STEPS: TourStep[] = [
     target: 'regras-nova',
     title: 'Automatize com regras',
     description: 'Crie regras de classificação para que novas importações já entrem categorizadas.',
-  },
-  {
-    id: 'dfc',
-    navigateTo: '/dfc',
-    target: 'nav-dfc',
-    title: 'Acompanhe a DFC',
-    description: 'A Demonstração do Fluxo de Caixa é montada automaticamente a partir das categorias.',
   },
   {
     id: 'dashboard',

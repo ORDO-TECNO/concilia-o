@@ -5,19 +5,20 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   ListChecks,
-  Upload,
-  TableProperties,
+  FileBarChart,
   Wand2,
   Settings,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/ui/logo';
 
+// DFC fica fora do menu por enquanto (oculta, não removida — ver CLAUDE.md).
+// Importar foi incorporado como aba dentro de Lançamentos. KPI não existe —
+// o Dashboard já cobre a necessidade de indicadores rápidos.
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, tour: 'nav-dashboard' },
   { href: '/lancamentos', label: 'Lançamentos', icon: ListChecks, tour: 'nav-lancamentos' },
-  { href: '/importar', label: 'Importar', icon: Upload, tour: 'nav-importar' },
-  { href: '/dfc', label: 'DFC', icon: TableProperties, tour: 'nav-dfc' },
+  { href: '/relatorios', label: 'Relatórios', icon: FileBarChart, tour: 'nav-relatorios' },
   { href: '/regras', label: 'Regras', icon: Wand2, tour: 'nav-regras' },
   { href: '/cadastros', label: 'Cadastros', icon: Settings, tour: 'nav-cadastros' },
 ];
