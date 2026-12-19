@@ -8,11 +8,14 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { BankAccountsModule } from './modules/bank-accounts/bank-accounts.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { ChartAccountsModule } from './modules/chart-accounts/chart-accounts.module';
+import { CostCentersModule } from './modules/cost-centers/cost-centers.module';
 import { PartiesModule } from './modules/parties/parties.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { ClassificationRulesModule } from './modules/classification-rules/classification-rules.module';
 import { DfcModule } from './modules/dfc/dfc.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DocsModule } from './modules/docs/docs.module';
 
@@ -49,11 +52,14 @@ function validateEnv(config: Record<string, unknown>): Record<string, unknown> {
     CompaniesModule,
     BankAccountsModule,
     CategoriesModule,
+    ChartAccountsModule,
+    CostCentersModule,
     PartiesModule,
     ImportsModule,
     TransactionsModule,
     ClassificationRulesModule,
     DfcModule,
+    ReportsModule,
     DashboardModule,
     DocsModule,
   ],
