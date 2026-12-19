@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CategoryKind, DFCLine, PartyKind, RuleField, RuleMatchType } from '../enums';
+import { CategoryKind, ChartAccountNature, DFCLine, PartyKind, RuleField, RuleMatchType } from '../enums';
 
 export const registerSchema = z.object({
   name: z.string().min(2).max(120),
@@ -31,6 +31,18 @@ export const categorySchema = z.object({
   name: z.string().min(1).max(120),
   kind: z.nativeEnum(CategoryKind),
   dfcLine: z.nativeEnum(DFCLine).optional().nullable(),
+});
+
+export const chartAccountSchema = z.object({
+  parentId: z.string().uuid().optional().nullable(),
+  code: z.string().max(20).optional().nullable(),
+  name: z.string().min(1).max(120),
+  nature: z.nativeEnum(ChartAccountNature).optional().nullable(),
+});
+
+export const costCenterSchema = z.object({
+  name: z.string().min(1).max(160),
+  code: z.string().max(30).optional().nullable(),
 });
 
 export const partySchema = z.object({
@@ -67,6 +79,8 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type CompanyInput = z.infer<typeof companySchema>;
 export type BankAccountInput = z.infer<typeof bankAccountSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;
+export type ChartAccountInput = z.infer<typeof chartAccountSchema>;
+export type CostCenterInput = z.infer<typeof costCenterSchema>;
 export type PartyInput = z.infer<typeof partySchema>;
 export type ClassificationRuleInput = z.infer<typeof classificationRuleSchema>;
 export type CsvColumnMappingInput = z.infer<typeof csvColumnMappingSchema>;

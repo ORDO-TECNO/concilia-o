@@ -83,6 +83,16 @@ export const DFCLine = {
 } as const;
 export type DFCLine = (typeof DFCLine)[keyof typeof DFCLine];
 
+export const ChartAccountNature = {
+  RECEITA: 'RECEITA',
+  CUSTO: 'CUSTO',
+  DESPESA: 'DESPESA',
+  IMPOSTO: 'IMPOSTO',
+  INVESTIMENTO: 'INVESTIMENTO',
+  FINANCIAMENTO: 'FINANCIAMENTO',
+} as const;
+export type ChartAccountNature = (typeof ChartAccountNature)[keyof typeof ChartAccountNature];
+
 /**
  * Status de conciliação cujos lançamentos não contam como movimentação de
  * caixa em nenhuma agregação (DFC, dashboard): o usuário marcou como
