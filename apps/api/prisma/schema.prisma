@@ -63,6 +63,18 @@ enum CategorySource {
   REGRA
 }
 
+// Natureza das contas-folha do Plano de Contas (relatórios flexíveis,
+// separado da DFC). Hierarquia é livre/definida pela empresa, só a folha
+// carrega natureza — mesma convenção de DFCLine abaixo.
+enum ChartAccountNature {
+  RECEITA
+  CUSTO
+  DESPESA
+  IMPOSTO
+  INVESTIMENTO
+  FINANCIAMENTO
+}
+
 // Linhas-folha do DFC. Grupos, seções e subtotais são derivados em código
 // (packages/shared/src/dfc-structure.ts), não modelados como linhas de banco.
 enum DFCLine {
@@ -123,12 +135,14 @@ model Company {
   name         String
   cnpj         String?              @unique
   users        UserCompany[]
-  bankAccounts BankAccount[]
-  categories   Category[]
-  parties      Party[]
-  transactions Transaction[]
-  rules        ClassificationRule[]
-  imports      ImportBatch[]
+  bankAccounts  BankAccount[]
+  categories    Category[]
+  chartAccounts ChartAccount[]
+  costCenters   CostCenter[]
+  parties       Party[]
+  transactions  Transaction[]
+  rules         ClassificationRule[]
+  imports       ImportBatch[]
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
 
@@ -179,8 +193,16 @@ model Category {
   children     Category[]           @relation("CategoryTree")
   name         String
   kind         CategoryKind
-  // Nulo em categorias "pai" (agrupadoras); obrigatório em categorias-folha.
+  // Declarada na criação (ou herdada ao ganhar a 1ª subcategoria) — uma
+  // agrupadora nunca recebe lançamentos, mesmo sem nenhuma subcategoria ainda.
+  isGroup      Boolean              @default(false)
+  // Legado/opcional — a DFC está congelada, não é mais exigida pra a
+  // categoria ser usável (ver assertAssignableCategory).
   dfcLine      DFCLine?
+  // Link opcional para uma conta-folha do Plano de Contas (relatórios
+  // flexíveis, paralelo e independente do dfcLine/DFC acima).
+  chartAccountId String?
+  chartAccount   ChartAccount?      @relation(fields: [chartAccountId], references: [id], onDelete: SetNull)
   isActive     Boolean              @default(true)
   transactions Transaction[]
   rules        ClassificationRule[]
@@ -189,6 +211,41 @@ model Category {
 
   @@index([companyId, parentId])
   @@map("categories")
+}
+
+model ChartAccount {
+  id         String              @id @default(uuid())
+  companyId  String
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parentId   String?
+  parent     ChartAccount?       @relation("ChartAccountTree", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children   ChartAccount[]      @relation("ChartAccountTree")
+  code       String?
+  name       String
+  // Nulo em contas "pai" (agrupadoras); obrigatório em contas-folha.
+  nature     ChartAccountNature?
+  isActive   Boolean             @default(true)
+  categories Category[]
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  @@index([companyId, parentId])
+  @@map("chart_accounts")
+}
+
+model CostCenter {
+  id           String        @id @default(uuid())
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  code         String?
+  isActive     Boolean       @default(true)
+  transactions Transaction[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([companyId, name])
+  @@map("cost_centers")
 }
 
 model Party {
@@ -262,6 +319,8 @@ model Transaction {
   date            DateTime             @db.Date
   settlementDate  DateTime?            @db.Date
   description     String
+  // Vem do banco na importação (memo do OFX); o usuário pode editar/anotar em
+  // cima — um único campo de histórico/observação, não dois.
   historico       String?
   document        String?
   // Positivo para CREDITO, negativo para DEBITO — soma direta alimenta o DFC.
@@ -278,6 +337,8 @@ model Transaction {
   category        Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   partyId         String?
   party           Party?               @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  costCenterId    String?
+  costCenter      CostCenter?          @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
   categorySource  CategorySource?
   appliedRuleId   String?
   appliedRule     ClassificationRule?  @relation(fields: [appliedRuleId], references: [id], onDelete: SetNull)
@@ -289,6 +350,7 @@ model Transaction {
   @@index([companyId, competenceYear, competenceMonth])
   @@index([companyId, status])
   @@index([companyId, categoryId])
+  @@index([companyId, costCenterId])
   @@map("transactions")
 }
 
