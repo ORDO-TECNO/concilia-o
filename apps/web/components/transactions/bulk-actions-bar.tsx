@@ -4,11 +4,13 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { CategoryNode } from '@/lib/hooks/use-categories';
+import type { CostCenter } from '@/lib/hooks/use-cost-centers';
 import { toCategoryOptions } from '@/lib/categories';
 
 export function BulkActionsBar({
   count,
   categories,
+  costCenters,
   onConciliar,
   onIgnorar,
   onExcluir,
@@ -17,13 +19,15 @@ export function BulkActionsBar({
 }: {
   count: number;
   categories: CategoryNode[] | undefined;
+  costCenters: CostCenter[] | undefined;
   onConciliar: () => void;
   onIgnorar: () => void;
   onExcluir: () => void;
-  onCategorizar: (categoryId: string) => void;
+  onCategorizar: (categoryId: string, costCenterId?: string) => void;
   loading: boolean;
 }) {
   const [bulkCategory, setBulkCategory] = React.useState<string>('');
+  const [bulkCostCenter, setBulkCostCenter] = React.useState<string>('');
 
   if (count === 0) return null;
 
@@ -52,9 +56,21 @@ export function BulkActionsBar({
             ))}
           </SelectContent>
         </Select>
+        <Select value={bulkCostCenter} onValueChange={setBulkCostCenter}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="Centro de custo (opcional)" />
+          </SelectTrigger>
+          <SelectContent>
+            {(costCenters ?? []).map((cc) => (
+              <SelectItem key={cc.id} value={cc.id}>
+                {cc.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           size="sm"
-          onClick={() => bulkCategory && onCategorizar(bulkCategory)}
+          onClick={() => bulkCategory && onCategorizar(bulkCategory, bulkCostCenter || undefined)}
           disabled={loading || !bulkCategory}
         >
           Aplicar

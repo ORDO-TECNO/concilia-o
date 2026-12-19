@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBankAccounts } from '@/lib/hooks/use-bank-accounts';
 import { useCategoriesFlat } from '@/lib/hooks/use-categories';
+import { useCostCenters } from '@/lib/hooks/use-cost-centers';
 import { MONTH_LABELS, ReconciliationStatus } from '@conciliacao/shared';
 import type { TransactionFilters } from '@/lib/hooks/use-transactions';
 
@@ -29,6 +30,7 @@ export function TransactionsFilters({
 }) {
   const { data: bankAccounts } = useBankAccounts(companyId);
   const { data: categories } = useCategoriesFlat(companyId);
+  const { data: costCenters } = useCostCenters(companyId);
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 6 }, (_, i) => currentYear + 1 - i);
 
@@ -115,6 +117,26 @@ export function TransactionsFilters({
             {categories?.map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="w-48 space-y-1">
+        <label className="text-xs text-muted-foreground">Centro de Custo</label>
+        <Select
+          value={filters.costCenterId ?? ALL}
+          onValueChange={(v) => onChange({ costCenterId: v === ALL ? undefined : v, page: 1 })}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Todos" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Todos</SelectItem>
+            {costCenters?.map((cc) => (
+              <SelectItem key={cc.id} value={cc.id}>
+                {cc.name}
               </SelectItem>
             ))}
           </SelectContent>

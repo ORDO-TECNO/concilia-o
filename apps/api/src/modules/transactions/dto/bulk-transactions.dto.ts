@@ -14,4 +14,8 @@ export class BulkTransactionsDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  costCenterId?: string;
 }
