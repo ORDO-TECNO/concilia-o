@@ -16,6 +16,7 @@ function makeRows(count: number): ExportRow[] {
     i % 2 === 0 ? 'CREDITO' : 'DEBITO',
     'Categoria A',
     'Fornecedor X',
+    'Centro X',
     'PENDENTE',
     'Conta Corrente',
     '01/2026',
@@ -51,7 +52,7 @@ function makeCollector(): { writable: Writable; getBuffer: () => Buffer } {
 // ---------------------------------------------------------------------------
 
 describe('TransactionsService.toExportRow', () => {
-  it('maps all eleven columns in order', () => {
+  it('maps all twelve columns in order', () => {
     const fakeRow = {
       date: new Date('2026-03-15'),
       description: 'Test payment',
@@ -62,6 +63,7 @@ describe('TransactionsService.toExportRow', () => {
       type: 'CREDITO',
       category: { name: 'Receita' } as { name: string } | null,
       party: { name: 'Cliente ABC' } as { name: string } | null,
+      costCenter: { name: 'Administrativo' } as { name: string } | null,
       status: 'PENDENTE',
       bankAccount: { apelido: 'PJ Itaú', conta: '12345-6' } as {
         apelido: string | null;
@@ -73,7 +75,7 @@ describe('TransactionsService.toExportRow', () => {
 
     const row = TransactionsService.toExportRow(fakeRow);
 
-    expect(row).toHaveLength(11);
+    expect(row).toHaveLength(12);
     expect(row[0]).toBe('15/03/2026');
     expect(row[1]).toBe('Test payment');
     expect(row[2]).toBe('Hist note');
@@ -82,9 +84,10 @@ describe('TransactionsService.toExportRow', () => {
     expect(row[5]).toBe('CREDITO');
     expect(row[6]).toBe('Receita');
     expect(row[7]).toBe('Cliente ABC');
-    expect(row[8]).toBe('PENDENTE');
-    expect(row[9]).toBe('PJ Itaú');      // apelido preferred over conta
-    expect(row[10]).toBe('03/2026');
+    expect(row[8]).toBe('Administrativo');
+    expect(row[9]).toBe('PENDENTE');
+    expect(row[10]).toBe('PJ Itaú');      // apelido preferred over conta
+    expect(row[11]).toBe('03/2026');
   });
 
   it('falls back to conta when apelido is null, and nulls become empty strings', () => {
@@ -97,6 +100,7 @@ describe('TransactionsService.toExportRow', () => {
       type: 'DEBITO',
       category: null,
       party: null,
+      costCenter: null,
       status: 'PENDENTE',
       bankAccount: { apelido: null, conta: '99999-0' } as { apelido: string | null; conta: string },
       competenceMonth: 1,
@@ -109,7 +113,8 @@ describe('TransactionsService.toExportRow', () => {
     expect(row[3]).toBe('');    // document null → ''
     expect(row[6]).toBe('');    // category null → ''
     expect(row[7]).toBe('');    // party null → ''
-    expect(row[9]).toBe('99999-0');
+    expect(row[8]).toBe('');    // costCenter null → ''
+    expect(row[10]).toBe('99999-0');
   });
 });
 

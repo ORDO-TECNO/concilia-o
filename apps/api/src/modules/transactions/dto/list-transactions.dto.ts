@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
-import { ReconciliationStatus } from '@prisma/client';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { ChartAccountNature, ReconciliationStatus, TransactionType } from '@prisma/client';
 
 export class ListTransactionsQueryDto {
   @IsOptional()
@@ -35,13 +35,47 @@ export class ListTransactionsQueryDto {
   partyId?: string;
 
   @IsOptional()
+  @IsUUID()
+  costCenterId?: string;
+
+  /** Filtra pela natureza da conta do Plano de Contas vinculada à categoria (?natures=RECEITA,IMPOSTO). */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',') : value))
+  @IsArray()
+  @ApiPropertyOptional({ enum: ChartAccountNature, isArray: true })
+  @IsEnum(ChartAccountNature, { each: true })
+  natures?: ChartAccountNature[];
+
+  /** Filtra por uma conta específica do Plano de Contas vinculada à categoria — usado pelo relatório de Saída. */
+  @IsOptional()
+  @IsUUID()
+  chartAccountId?: string;
+
+  @IsOptional()
   @ApiPropertyOptional({ enum: ReconciliationStatus })
   @IsEnum(ReconciliationStatus)
   status?: ReconciliationStatus;
 
+  /** Entradas (CREDITO) ou saídas (DEBITO) — usado pelos relatórios fixos. */
+  @IsOptional()
+  @ApiPropertyOptional({ enum: TransactionType })
+  @IsEnum(TransactionType)
+  type?: TransactionType;
+
+  /** Busca "OU" em descrição/histórico/documento — usada pela busca geral de Lançamentos. */
   @IsOptional()
   @IsString()
   search?: string;
+
+  /** Filtro dedicado de descrição (contém) — independente de `historico`, usado pelos relatórios. */
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  /** Filtro dedicado de histórico (contém) — independente de `description`, usado pelos relatórios. */
+  @IsOptional()
+  @IsString()
+  historico?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -57,8 +91,8 @@ export class ListTransactionsQueryDto {
   pageSize?: number = 50;
 
   @IsOptional()
-  @IsIn(['date', 'amount', 'description'])
-  sortBy?: 'date' | 'amount' | 'description' = 'date';
+  @IsIn(['date', 'amount', 'description', 'historico', 'status', 'categoryName', 'costCenterName'])
+  sortBy?: 'date' | 'amount' | 'description' | 'historico' | 'status' | 'categoryName' | 'costCenterName' = 'date';
 
   @IsOptional()
   @IsIn(['asc', 'desc'])

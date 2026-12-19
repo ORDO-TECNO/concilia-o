@@ -4,7 +4,11 @@ import type { Response } from 'express';
 import { Writable } from 'stream';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertUserBelongsToCompany } from '../../common/auth/company-membership';
-import { assertAssignableCategory, assertPartyBelongsToCompany } from '../../common/domain/assignable';
+import {
+  assertAssignableCategory,
+  assertCostCenterBelongsToCompany,
+  assertPartyBelongsToCompany,
+} from '../../common/domain/assignable';
 import { ListTransactionsQueryDto } from './dto/list-transactions.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { BulkTransactionsDto } from './dto/bulk-transactions.dto';
@@ -17,6 +21,12 @@ export class TransactionsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private buildWhere(companyId: string, query: ListTransactionsQueryDto): Prisma.TransactionWhereInput {
+    // natures e chartAccountId filtram pela mesma relação (category.chartAccount) — combinados
+    // num único objeto pra um não sobrescrever o outro quando os dois vêm preenchidos.
+    const categoryFilter: Prisma.CategoryWhereInput = {};
+    if (query.natures?.length) categoryFilter.chartAccount = { nature: { in: query.natures } };
+    if (query.chartAccountId) categoryFilter.chartAccountId = query.chartAccountId;
+
     return {
       companyId,
       ...(query.bankAccountId ? { bankAccountId: query.bankAccountId } : {}),
@@ -24,6 +34,9 @@ export class TransactionsService {
       ...(query.month ? { competenceMonth: query.month } : {}),
       ...(query.uncategorized ? { categoryId: null } : query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.partyId ? { partyId: query.partyId } : {}),
+      ...(query.costCenterId ? { costCenterId: query.costCenterId } : {}),
+      ...(Object.keys(categoryFilter).length ? { category: categoryFilter } : {}),
+      ...(query.type ? { type: query.type } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.search
         ? {
@@ -34,7 +47,25 @@ export class TransactionsService {
             ],
           }
         : {}),
+      ...(query.description ? { description: { contains: query.description, mode: 'insensitive' } } : {}),
+      ...(query.historico ? { historico: { contains: query.historico, mode: 'insensitive' } } : {}),
     };
+  }
+
+  /**
+   * Monta o orderBy do Prisma. Colunas de relação (categoria/centro de custo)
+   * ordenam pelo nome ligado, não pelo id — por isso não cabem no
+   * `{ [sortBy]: sortDir }` direto usado pelas colunas escalares.
+   */
+  private buildOrderBy(
+    sortBy: ListTransactionsQueryDto['sortBy'],
+    sortDir: 'asc' | 'desc',
+  ): Prisma.TransactionOrderByWithRelationInput[] {
+    if (sortBy === 'categoryName') return [{ category: { name: sortDir } }, { id: 'asc' }];
+    if (sortBy === 'costCenterName') return [{ costCenter: { name: sortDir } }, { id: 'asc' }];
+    // Muitos lançamentos têm o mesmo valor na coluna escolhida; sem desempate a
+    // ordem entre páginas não é determinística e linhas se repetem ou somem.
+    return [{ [sortBy ?? 'date']: sortDir }, { id: 'asc' }];
   }
 
   async list(companyId: string, query: ListTransactionsQueryDto) {
@@ -48,10 +79,8 @@ export class TransactionsService {
     const [items, total] = await Promise.all([
       this.prisma.transaction.findMany({
         where,
-        include: { category: true, party: true },
-        // Muitos lançamentos têm a mesma data/valor; sem desempate a ordem entre
-        // páginas não é determinística e linhas se repetem ou somem.
-        orderBy: [{ [sortBy]: sortDir }, { id: 'asc' }],
+        include: { category: true, party: true, costCenter: true },
+        orderBy: this.buildOrderBy(sortBy, sortDir),
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -76,6 +105,7 @@ export class TransactionsService {
     'Tipo',
     'Categoria',
     'Fornecedor/Cliente',
+    'Centro de Custo',
     'Status',
     'Conta',
     'Competência',
@@ -85,7 +115,9 @@ export class TransactionsService {
 
   /** Maps a DB row to the export column order. */
   static toExportRow(
-    t: Prisma.TransactionGetPayload<{ include: { category: true; party: true; bankAccount: true } }>,
+    t: Prisma.TransactionGetPayload<{
+      include: { category: true; party: true; costCenter: true; bankAccount: true };
+    }>,
   ): ExportRow {
     return [
       formatDateBR(t.date.toISOString().slice(0, 10)),
@@ -96,6 +128,7 @@ export class TransactionsService {
       t.type,
       t.category?.name ?? '',
       t.party?.name ?? '',
+      t.costCenter?.name ?? '',
       t.status,
       t.bankAccount.apelido ?? t.bankAccount.conta,
       `${String(t.competenceMonth).padStart(2, '0')}/${t.competenceYear}`,
@@ -118,7 +151,7 @@ export class TransactionsService {
    */
   protected async *fetchExportBatches(
     where: Prisma.TransactionWhereInput,
-    sortBy: string,
+    sortBy: ListTransactionsQueryDto['sortBy'],
     sortDir: 'asc' | 'desc',
     batchSize = TransactionsService.EXPORT_BATCH_SIZE,
   ): AsyncIterable<ExportRow[]> {
@@ -127,9 +160,9 @@ export class TransactionsService {
     while (true) {
       const items = await this.prisma.transaction.findMany({
         where,
-        include: { category: true, party: true, bankAccount: true },
+        include: { category: true, party: true, costCenter: true, bankAccount: true },
         // id tiebreaker makes the sort deterministic so the cursor is unambiguous.
-        orderBy: [{ [sortBy]: sortDir }, { id: 'asc' }],
+        orderBy: this.buildOrderBy(sortBy, sortDir),
         take: batchSize,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
@@ -184,6 +217,9 @@ export class TransactionsService {
     if (dto.partyId) {
       await assertPartyBelongsToCompany(this.prisma, transaction.companyId, dto.partyId);
     }
+    if (dto.costCenterId) {
+      await assertCostCenterBelongsToCompany(this.prisma, transaction.companyId, dto.costCenterId);
+    }
 
     const updated = await this.prisma.transaction.update({
       where: { id },
@@ -194,9 +230,11 @@ export class TransactionsService {
             ? { categoryId: dto.categoryId, categorySource: CategorySource.MANUAL, appliedRuleId: null }
             : {}),
         ...(dto.partyId !== undefined ? { partyId: dto.partyId } : {}),
+        ...(dto.costCenterId !== undefined ? { costCenterId: dto.costCenterId } : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.historico !== undefined ? { historico: dto.historico } : {}),
       },
-      include: { category: true, party: true },
+      include: { category: true, party: true, costCenter: true },
     });
 
     return this.toDto(updated);
@@ -237,12 +275,16 @@ export class TransactionsService {
           throw new BadRequestException('categoryId é obrigatório para a ação CATEGORIZAR');
         }
         await assertAssignableCategory(this.prisma, companyId, dto.categoryId);
+        if (dto.costCenterId) {
+          await assertCostCenterBelongsToCompany(this.prisma, companyId, dto.costCenterId);
+        }
         await this.prisma.transaction.updateMany({
           where: { id: { in: dto.ids } },
           data: {
             categoryId: dto.categoryId,
             categorySource: CategorySource.MANUAL,
             appliedRuleId: null,
+            ...(dto.costCenterId ? { costCenterId: dto.costCenterId } : {}),
           },
         });
         break;
@@ -251,7 +293,7 @@ export class TransactionsService {
     return { success: true, affected: dto.ids.length };
   }
 
-  private toDto(t: Prisma.TransactionGetPayload<{ include: { category: true; party: true } }>) {
+  private toDto(t: Prisma.TransactionGetPayload<{ include: { category: true; party: true; costCenter: true } }>) {
     return {
       id: t.id,
       companyId: t.companyId,
@@ -273,6 +315,8 @@ export class TransactionsService {
       categoryName: t.category?.name ?? null,
       partyId: t.partyId,
       partyName: t.party?.name ?? null,
+      costCenterId: t.costCenterId,
+      costCenterName: t.costCenter?.name ?? null,
       categorySource: t.categorySource,
     };
   }
