@@ -303,7 +303,7 @@ pre.mermaid { background: var(--surface); border: 1px solid var(--line); border-
       </div>
       <div class="cols3">
         <div class="panel"><p class="eyebrow">Para quem</p><p class="small" style="margin:0">Times financeiros de PMEs, com 10 a 15 usuários e dezenas de milhares de lançamentos por conta ao longo dos anos.</p></div>
-        <div class="panel"><p class="eyebrow">O que entrega</p><p class="small" style="margin:0">Uma grade de lançamentos conciliável, regras automáticas, a DFC anual em tabela dinâmica, um dashboard e exportação para CSV e Excel.</p></div>
+        <div class="panel"><p class="eyebrow">O que entrega</p><p class="small" style="margin:0">Uma grade de lançamentos conciliável com importação na mesma tela, regras automáticas, a DFC anual em tabela dinâmica (atualmente oculta do menu), quatro Relatórios fixos (Plano de Contas, Centro de Custo, Entradas, Saídas), um dashboard e exportação para CSV e Excel.</p></div>
         <div class="panel"><p class="eyebrow">O que não é</p><p class="small" style="margin:0">Um sistema contábil. O saldo da DFC é o fluxo classificado acumulado no ano, começando de zero, e não o saldo real do banco.</p></div>
       </div>
     </section>
@@ -339,17 +339,19 @@ pre.mermaid { background: var(--surface); border: 1px solid var(--line); border-
       <pre class="code">apps/api/src/
   common/      guards (JwtAuth, CompanyAccess), filtro de erros, domain/ (atribuíveis),
                dto/ (YearQuery), validation/ (CPF/CNPJ), export/ (CSV/XLSX em stream)
-  modules/     auth · companies · bank-accounts · categories · parties · imports
-               transactions · classification-rules · dfc · dashboard
+  modules/     auth · companies · bank-accounts · categories · chart-accounts ·
+               cost-centers · parties · imports · transactions ·
+               classification-rules · dfc · reports · dashboard
 apps/api/prisma/   schema.prisma, migrations/, seed.ts
 apps/api/test/     e2e (supertest + Postgres real) + helpers.ts
 apps/web/
   app/(auth)/  login, register          app/(app)/  dashboard, lancamentos, importar,
-  components/  ui, transactions, dfc,                dfc, regras, cadastros/*
-               imports, dashboard, layout
+  components/  ui, transactions, dfc,                dfc, relatorios, regras, cadastros/*
+               reports, imports, dashboard, layout    (inclui plano-de-contas, centros-de-custo)
   lib/         api-client.ts (refresh deduplicado), hooks/*, toast.ts, categories.ts
 packages/shared/src/
   dfc-structure.ts   fonte única da hierarquia da DFC + tipo de categoria → linhas
+  chart-accounts.ts  compatibilidade tipo de categoria ↔ natureza do Plano de Contas
   enums.ts · document.ts (CPF/CNPJ) · money.ts · date.ts · dto/* · validation/schemas.ts</pre>
     </section>
 
@@ -693,14 +695,16 @@ flowchart TB
 
   /* ---------- 02 FLUXO ---------- */
   const STEPS = [
-    { t: 'Importar', s: 'CSV ou OFX de uma conta', screen: '/importar', mod: 'imports', api: 'POST /companies/:id/imports',
-      d: 'O usuário escolhe uma conta ativa e envia o arquivo. No CSV, uma tela de mapeamento sugere as colunas a partir dos nomes do cabeçalho (data, histórico, valor, saldo, D/C). O sistema descarta linhas de saldo, deduplica por hash e por FITID e devolve um resumo com novos, duplicados e ignorados por período.' },
+    { t: 'Importar', s: 'CSV ou OFX de uma conta', screen: '/lancamentos (aba Importar)', mod: 'imports', api: 'POST /companies/:id/imports',
+      d: 'Importar é uma aba dentro da tela de Lançamentos, não uma rota separada. O usuário escolhe uma conta ativa e envia o arquivo. No CSV, uma tela de mapeamento sugere as colunas a partir dos nomes do cabeçalho (data, histórico, valor, saldo, D/C). CSV e OFX de bancos diferentes são normalizados pro mesmo layout interno antes de virar lançamento. O sistema descarta linhas de saldo, deduplica por hash e por FITID e devolve um resumo com novos, duplicados e ignorados por período.' },
     { t: 'Classificar', s: 'à mão, em lote ou por regra', screen: '/lancamentos · /regras', mod: 'transactions · classification-rules', api: 'PATCH /transactions/:id · POST …/rules/apply',
-      d: 'As regras rodam automaticamente logo após cada importação, só nos lançamentos novos. Na grade, o usuário escolhe uma categoria-folha (as agrupadoras aparecem desabilitadas) e o fornecedor/cliente. O botão "Reaplicar em pendentes" roda as regras de novo em tudo que ainda está pendente e sem categoria.' },
+      d: 'As regras rodam automaticamente logo após cada importação, só nos lançamentos novos. Na grade, o usuário escolhe uma categoria-folha (as agrupadoras aparecem desabilitadas), o fornecedor/cliente e pode editar o histórico. O botão "Reaplicar em pendentes" roda as regras de novo em tudo que ainda está pendente e sem categoria.' },
     { t: 'Conciliar', s: 'status por lançamento', screen: '/lancamentos', mod: 'transactions', api: 'POST /companies/:id/transactions/bulk',
       d: 'Cada lançamento fica pendente, conciliado, ignorado ou duplicado. As ações em lote são conciliar, ignorar, excluir e categorizar. O filtro "Sem categoria" vira a fila de trabalho do que falta classificar.' },
-    { t: 'Gerar a DFC', s: 'tabela dinâmica do ano', screen: '/dfc', mod: 'dfc', api: 'GET /companies/:id/dfc?year=',
-      d: 'Os lançamentos classificados viram linhas, seções e grupos (Operacional, Investimento e Financiamento) mês a mês, com fluxo líquido e saldo acumulado a partir de zero. O que não foi classificado aparece à parte. Exporta para CSV e XLSX.' },
+    { t: 'Consultar Relatórios', s: 'quatro relatórios fixos', screen: '/relatorios', mod: 'transactions · chart-accounts · cost-centers', api: 'GET /companies/:id/transactions?type=&chartAccountId= · /chart-accounts/export · /cost-centers/export',
+      d: 'Quatro relatórios prontos: Plano de Contas (puxa do cadastro de Plano de Contas) e Centro de Custo (puxa do cadastro de Centro de Custo), e Entradas/Saídas (puxam da grade de Lançamentos, filtradas por crédito/débito). Entradas e Saídas têm os mesmos filtros opcionais: conta específica do Plano de Contas ou todas, centro de custo específico ou todos, busca por histórico, ano e mês. Cada um uma base de dados simples (cabeçalhos + linhas) exportável em CSV/Excel. Sem árvore pra abrir/fechar nem corte livre: quem monta indicador é a controladoria (ou usa o Dashboard, abaixo, pra uma visão rápida). A DFC continua existindo, só saiu do menu por enquanto.' },
+    { t: 'Gerar a DFC', s: 'tabela dinâmica do ano (oculta do menu)', screen: '/dfc', mod: 'dfc', api: 'GET /companies/:id/dfc?year=',
+      d: 'Os lançamentos classificados viram linhas, seções e grupos (Operacional, Investimento e Financiamento) mês a mês, com fluxo líquido e saldo acumulado a partir de zero. O que não foi classificado aparece à parte. Exporta para CSV e XLSX. A rota continua funcionando; só foi removida do menu lateral.' },
     { t: 'Acompanhar', s: 'dashboard anual', screen: '/dashboard', mod: 'dashboard', api: 'GET /companies/:id/dashboard/summary',
       d: 'Entradas, saídas e saldo por mês, além das categorias com maior volume movimentado. Usa agregação no banco (groupBy) e a mesma exclusão de status da DFC.' },
   ];
@@ -813,7 +817,7 @@ flowchart TB
   diagram($('#arch-wrap'), ARCH, (n) => { const [t, d] = ARCH_INFO[n.id]; $('#arch-detail').innerHTML = `<h4>${t}</h4><p class="small">${d}</p>`; }).select('api');
 
   const MODS = {
-    key: 'mod', label: 'Dependências dos módulos', viewBox: '0 0 900 250', hover: 1,
+    key: 'mod', label: 'Dependências dos módulos', viewBox: '0 0 900 330', hover: 1,
     nodes: [
       { id: 'auth', x: 10, y: 20, w: 150, h: 46, title: 'auth' },
       { id: 'companies', x: 10, y: 100, w: 150, h: 46, title: 'companies' },
@@ -827,27 +831,35 @@ flowchart TB
       { id: 'dfc', x: 690, y: 20, w: 150, h: 46, title: 'dfc' },
       { id: 'dash', x: 690, y: 100, w: 150, h: 46, title: 'dashboard' },
       { id: 'sh', x: 690, y: 180, w: 150, h: 46, title: 'shared', band: 1 },
+      { id: 'chart-accounts', x: 10, y: 260, w: 150, h: 46, title: 'chart-accounts' },
+      { id: 'cost-centers', x: 230, y: 260, w: 150, h: 46, title: 'cost-centers' },
+      { id: 'reports', x: 450, y: 260, w: 150, h: 46, title: 'reports' },
     ],
     edges: [
-      { from: 'tx', to: 'domain' }, { from: 'rules', to: 'domain' },
+      { from: 'tx', to: 'domain' }, { from: 'rules', to: 'domain' }, { from: 'categories', to: 'domain' },
       { from: 'imports', to: 'rules', label: 'aplica após import' },
       { from: 'dfc', to: 'sh' }, { from: 'dash', to: 'sh' }, { from: 'categories', to: 'sh', dash: 1 },
       { from: 'domain', to: 'categories', dash: 1 }, { from: 'domain', to: 'parties', dash: 1 },
+      { from: 'domain', to: 'chart-accounts', dash: 1 }, { from: 'domain', to: 'cost-centers', dash: 1 },
+      { from: 'reports', to: 'sh' },
     ],
   };
   const MOD_INFO = {
     auth: 'Register, login, refresh, logout, me e Google. Emite os tokens e cuida da rotação e da detecção de reuso.',
     companies: 'Empresas do usuário. Quem cria a empresa vira ADMIN dela (UserCompany). O CNPJ é gravado só com dígitos e validado.',
     bank: 'Contas da empresa. Uma conta com histórico não pode ser excluída, só desativada.',
-    categories: 'Árvore de categorias: ciclo proibido, tipo compatível com a linha da DFC, folha que ganha filha vira agrupadora.',
+    categories: 'Árvore de categorias: ciclo proibido, folha que ganha filha vira agrupadora automaticamente — ou já nasce agrupadora, se `isGroup` for marcado na criação. Valida o link opcional com uma conta do Plano de Contas (o vínculo que importa agora) e, se preenchida, a compatibilidade tipo↔linha da DFC — mas a linha da DFC em si é legado opcional, não bloqueia o uso da categoria.',
     parties: 'Fornecedores e clientes. Documento único por empresa, só dígitos, com CPF/CNPJ validado.',
-    domain: '<code>assertAssignableCategory</code> e <code>assertPartyBelongsToCompany</code>: qualquer ID estrangeiro no corpo passa por aqui.',
-    tx: 'Grade paginada (com desempate por id), PATCH, bulk e export em stream (CSV/XLSX, paginação por cursor).',
+    domain: '<code>assertAssignableCategory</code>, <code>assertAssignableChartAccount</code>, <code>assertPartyBelongsToCompany</code> e <code>assertCostCenterBelongsToCompany</code>: qualquer ID estrangeiro no corpo passa por aqui.',
+    tx: 'Grade paginada (com desempate por id), PATCH, bulk e export em stream (CSV/XLSX, paginação por cursor), incluindo centro de custo e filtro por natureza do plano.',
     rules: 'CRUD de regras e <code>applyToTransactions</code>, que usa <code>resolveClassification</code> e grava em <code>updateMany</code> agrupados.',
     imports: 'Parsers CSV e OFX, filtro de linhas que não são movimentação, dedupe por ocorrência, conferência da conta, transação atômica e períodos.',
-    dfc: 'Faz <code>groupBy</code> por categoria e mês, mapeia para as linhas da DFC, monta subtotais, saldos e o não classificado, e exporta.',
+    dfc: 'Faz <code>groupBy</code> por categoria e mês, mapeia para as linhas da DFC (estrutura fixa em código), monta subtotais, saldos e o não classificado, e exporta.',
     dash: 'Usa quatro <code>groupBy</code> (créditos e débitos por mês e por categoria) e calcula o top de categorias.',
-    sh: '<code>packages/shared</code>: estrutura da DFC, enums, status excluídos do fluxo e documentos.',
+    sh: '<code>packages/shared</code>: estrutura da DFC, compatibilidade tipo↔natureza do Plano de Contas, enums, status excluídos do fluxo e documentos.',
+    'chart-accounts': 'Árvore do Plano de Contas: mesmas regras de ciclo/agrupadora da categories, mas natureza em vez de dfcLine. Independente da DFC.',
+    'cost-centers': 'Lista plana de centros de custo. Exclusão bloqueada com lançamentos vinculados.',
+    reports: 'Agrega a árvore real de ChartAccount (não uma estrutura fixa): <code>groupBy</code> por categoria e mês, soma bottom-up, poda por natureza, "não classificado" à parte, e exporta.',
   };
   diagram($('#mod-wrap'), MODS, (n) => { $('#mod-detail').innerHTML = `<h4><code>${n.title}</code></h4><p class="small">${MOD_INFO[n.id]}</p>`; }).select('imports');
 
@@ -861,36 +873,44 @@ flowchart TB
     Company: { sub: 'empresa / CNPJ', f: [['name', 'S', ''], ['cnpj', 'S', 'só dígitos, DV validado, único']], r: ['Todo dado transacional pertence a exatamente uma empresa.'] },
     BankAccount: { sub: 'conta bancária', f: [['bankCode / bankName', 'S', ''], ['agencia', 'S', ''], ['conta + contaDigito', 'S', ''], ['apelido', 'S', ''], ['isActive', 'S', 'inativa não recebe import']],
       r: ['Uma conta com extratos importados não pode ser excluída, porque a exclusão em cascata apagaria o histórico.', 'O OFX de outra conta é recusado.'] },
-    Category: { sub: 'árvore, folha → DFC', f: [['name', 'S', ''], ['kind', 'S', 'RECEITA, DESPESA, INVESTIMENTO, FINANCIAMENTO'], ['parentId', 'R', 'Category (auto-relação)'], ['dfcLine', 'S', 'só nas folhas; compatível com o tipo'], ['isActive', 'S', 'desativar em vez de excluir']],
+    Category: { sub: 'árvore de classificação livre', f: [['name', 'S', ''], ['kind', 'S', 'RECEITA, DESPESA, INVESTIMENTO, FINANCIAMENTO'], ['parentId', 'R', 'Category (auto-relação)'], ['isGroup', 'S', 'declarável na criação ou herdado ao ganhar a 1ª subcategoria; zera chartAccountId/dfcLine'], ['chartAccountId', 'R', 'ChartAccount (opcional, só se não-agrupadora); o vínculo que alimenta os Relatórios'], ['dfcLine', 'S', 'legado/opcional, só nas folhas; compatível com o tipo se preenchida'], ['isActive', 'S', 'desativar em vez de excluir']],
       r: ['Sem ciclos.', 'Uma folha que ganha filha vira agrupadora (perde a dfcLine); é bloqueado se ela tem lançamentos ou regras.', 'Não pode ser excluída com filhas, lançamentos ou regras.'] },
+    ChartAccount: { sub: 'árvore, folha → Relatórios', f: [['code', 'S', 'opcional, ex: 3.1.01'], ['name', 'S', ''], ['parentId', 'R', 'ChartAccount (auto-relação)'], ['nature', 'S', 'RECEITA, CUSTO, DESPESA, IMPOSTO, INVESTIMENTO, FINANCIAMENTO — só nas folhas'], ['isActive', 'S', 'desativar em vez de excluir']],
+      r: ['Mesmas regras de árvore da Category: sem ciclos, pai sem categorias vinculadas antes da 1ª subconta (perde a natureza).', 'Não pode ser excluída com subcontas ou categorias vinculadas.', 'Independente da DFC — não usa DFCLine nem dfc-structure.ts.'] },
+    CostCenter: { sub: 'dimensão plana', f: [['name', 'S', ''], ['code', 'S', 'opcional'], ['isActive', 'S', 'desativar em vez de excluir']],
+      r: ['Sem hierarquia, ao contrário de Category/ChartAccount.', 'Não pode ser excluído com lançamentos vinculados.'] },
     Party: { sub: 'fornecedor / cliente', f: [['name', 'S', ''], ['document', 'S', 'CPF/CNPJ, só dígitos, único por empresa'], ['kind', 'S', 'FORNECEDOR, CLIENTE, AMBOS']], r: ['Só pode ser atribuído a lançamentos e regras da mesma empresa.'] },
     ImportBatch: { sub: 'upload de extrato', f: [['source', 'S', 'CSV, OFX'], ['originalFileName / rawContent', 'S', 'auditoria; fora da listagem'], ['parsed*', 'S', 'banco, agência e conta do arquivo'], ['statementStart/EndBalance', 'S', 'abertura = antes do 1º lançamento'], ['status', 'D', 'PROCESSANDO → CONCLUIDO/FALHOU'], ['total/new/duplicate/ignoredRecords', 'D', 'total = novos + dup. + ign.'], ['errorMessage', 'D', '']],
       r: ['Atômico: um erro marca FALHOU e não deixa lançamento parcial.'] },
     ImportBatchPeriod: { sub: 'resumo por mês', f: [['year / month', 'D', ''], ['recordCount', 'D', 'só os efetivamente inseridos'], ['opening / closingBalance', 'D', 'do extrato']], r: ['Único por (importBatchId, year, month).'] },
-    Transaction: { sub: 'lançamento', f: [['date / settlementDate', 'S', 'data pura'], ['description / historico / document', 'S', ''], ['amount', 'S', '+ crédito, − débito'], ['type', 'S', 'CREDITO, DEBITO'], ['balanceAfter', 'S', 'se o extrato informa'], ['fitId', 'S', 'OFX; único por conta'], ['competenceYear / Month', 'D', 'da data'], ['dedupeHash', 'D', 'conta|data|valor|descrição|#ocorrência'], ['status', 'S', 'PENDENTE, CONCILIADO, IGNORADO, DUPLICADO'], ['categoryId / partyId', 'R', 'atribuíveis da mesma empresa'], ['categorySource / appliedRuleId', 'S', 'MANUAL ou REGRA']],
-      r: ['A categoria precisa ser uma folha ativa com linha da DFC.', 'IGNORADO e DUPLICADO ficam fora da DFC e do dashboard.'] },
+    Transaction: { sub: 'lançamento', f: [['date / settlementDate', 'S', 'data pura'], ['description / historico / document', 'S', ''], ['amount', 'S', '+ crédito, − débito'], ['type', 'S', 'CREDITO, DEBITO'], ['balanceAfter', 'S', 'se o extrato informa'], ['fitId', 'S', 'OFX; único por conta'], ['competenceYear / Month', 'D', 'da data'], ['dedupeHash', 'D', 'conta|data|valor|descrição|#ocorrência'], ['status', 'S', 'PENDENTE, CONCILIADO, IGNORADO, DUPLICADO'], ['categoryId / partyId', 'R', 'atribuíveis da mesma empresa'], ['costCenterId', 'R', 'CostCenter (opcional); só atribuição manual (inline ou lote)'], ['categorySource / appliedRuleId', 'S', 'MANUAL ou REGRA']],
+      r: ['A categoria precisa ser uma folha ativa e não-agrupadora da mesma empresa — não precisa mais de linha da DFC mapeada.', 'IGNORADO e DUPLICADO ficam fora da DFC e do dashboard.'] },
     ClassificationRule: { sub: 'regra automática', f: [['name', 'S', ''], ['field', 'S', 'DESCRICAO, HISTORICO, DOCUMENTO'], ['matchType', 'S', 'CONTAINS, EQUALS, REGEX'], ['pattern', 'S', 'regex validada ao salvar'], ['categoryId / partyId', 'R', 'pelo menos um'], ['priority / isActive', 'S', '']],
       r: ['Resolvida campo a campo, sem sobrescrever o fornecedor escolhido à mão.'] },
   };
   const ER = {
-    key: 'er', label: 'Diagrama entidade-relacionamento', viewBox: '0 0 900 520',
+    key: 'er', label: 'Diagrama entidade-relacionamento', viewBox: '0 0 900 580',
     nodes: [
       { id: 'User', x: 10, y: 30, w: 170, h: 52 }, { id: 'UserCompany', x: 240, y: 30, w: 170, h: 52 },
       { id: 'Company', x: 470, y: 30, w: 170, h: 52, band: 1 }, { id: 'Category', x: 710, y: 30, w: 170, h: 52 },
       { id: 'RefreshToken', x: 10, y: 190, w: 170, h: 52 }, { id: 'BankAccount', x: 240, y: 190, w: 170, h: 52 },
+      { id: 'ChartAccount', x: 470, y: 190, w: 170, h: 52 },
       { id: 'Party', x: 710, y: 190, w: 170, h: 52 }, { id: 'Transaction', x: 470, y: 300, w: 170, h: 52, band: 1 },
       { id: 'ImportBatchPeriod', x: 10, y: 430, w: 170, h: 52 }, { id: 'ImportBatch', x: 240, y: 430, w: 170, h: 52 },
       { id: 'ClassificationRule', x: 710, y: 430, w: 170, h: 52 },
+      { id: 'CostCenter', x: 470, y: 490, w: 170, h: 52 },
     ].map((n) => Object.assign(n, { title: n.id, sub: ENT[n.id].sub })),
     edges: [
       { from: 'UserCompany', to: 'User', label: 'N:1' }, { from: 'UserCompany', to: 'Company', label: 'N:1' },
       { from: 'RefreshToken', to: 'User', label: 'N:1' }, { from: 'Category', to: 'Category', label: 'pai' },
+      { from: 'ChartAccount', to: 'ChartAccount', label: 'pai' }, { from: 'Category', to: 'ChartAccount', label: 'N:0..1' },
       { from: 'Transaction', to: 'BankAccount', label: 'N:1' }, { from: 'Transaction', to: 'Category', label: 'N:0..1' },
-      { from: 'Transaction', to: 'Party', label: 'N:0..1' }, { from: 'Transaction', to: 'ImportBatch', label: 'N:0..1' },
+      { from: 'Transaction', to: 'Party', label: 'N:0..1' }, { from: 'Transaction', to: 'CostCenter', label: 'N:0..1' },
+      { from: 'Transaction', to: 'ImportBatch', label: 'N:0..1' },
       { from: 'Transaction', to: 'ClassificationRule', label: 'appliedRule' }, { from: 'ImportBatch', to: 'BankAccount', label: 'N:1' },
       { from: 'ImportBatchPeriod', to: 'ImportBatch', label: 'N:1' }, { from: 'ClassificationRule', to: 'Category', label: 'alvo', dx: 30 },
       { from: 'ClassificationRule', to: 'Party', label: 'alvo' },
-      ...['BankAccount', 'Category', 'Party', 'Transaction', 'ClassificationRule', 'ImportBatch'].map((id) => ({ from: id, to: 'Company', dash: 1, hidden: () => !$('#er-company').checked })),
+      ...['BankAccount', 'Category', 'ChartAccount', 'CostCenter', 'Party', 'Transaction', 'ClassificationRule', 'ImportBatch'].map((id) => ({ from: id, to: 'Company', dash: 1, hidden: () => !$('#er-company').checked })),
     ],
   };
   const TAGN = { S: 'ARMAZENADO', D: 'DERIVADO', R: 'RELAÇÃO' };
@@ -1134,7 +1154,7 @@ flowchart TB
     ['auth', 'GET', '/auth/me', 'Usuário atual e as empresas dele', 'JWT'],
     ['app', 'GET', '/health', 'Healthcheck com SELECT 1 (Railway)', 'público'],
     ['docs', 'GET', '/docs/ledger-manual', 'Este manual, servido pela API (no web, via rewrite de /docs/*)', 'público · DOCS_ENABLED'],
-    ['docs', 'GET', '/docs/api', 'Swagger UI; o OpenAPI em JSON fica em /docs/api-json', 'público · DOCS_ENABLED']
+    ['docs', 'GET', '/docs/api', 'Swagger UI; o OpenAPI em JSON fica em /docs/api-json', 'público · DOCS_ENABLED'],
     ['companies', 'GET', '/companies', 'Empresas do usuário, com o papel', 'JWT'],
     ['companies', 'POST', '/companies', 'Cria empresa; o criador vira ADMIN. CNPJ só dígitos, validado', 'JWT'],
     ['companies', 'GET', '/companies/:companyId', 'Detalhe da empresa', 'JWT + empresa'],
@@ -1155,10 +1175,20 @@ flowchart TB
     ['imports', 'POST', '/companies/:companyId/imports', 'Importa CSV ou OFX (multipart) e devolve o resumo', 'JWT + empresa · 20 MB'],
     ['imports', 'GET', '/companies/:companyId/imports', 'Histórico (sem rawContent)', 'JWT + empresa'],
     ['imports', 'GET', '/imports/:id', 'Resumo de um lote', 'JWT + dono'],
-    ['transactions', 'GET', '/companies/:companyId/transactions', 'Grade com filtros: conta, ano, mês, categoria, uncategorized, status, busca', 'JWT + empresa'],
+    ['transactions', 'GET', '/companies/:companyId/transactions', 'Grade com filtros: conta, ano, mês, categoria, uncategorized, status, natures, chartAccountId, type (CREDITO/DEBITO), busca', 'JWT + empresa'],
     ['transactions', 'GET', '/companies/:companyId/transactions/export?format=', 'CSV ou XLSX em stream com os mesmos filtros', 'JWT + empresa'],
     ['transactions', 'POST', '/companies/:companyId/transactions/bulk', 'CONCILIAR, IGNORAR, EXCLUIR ou CATEGORIZAR', 'JWT + empresa'],
-    ['transactions', 'PATCH', '/transactions/:id', 'Categoria (null remove), fornecedor, status', 'JWT + dono'],
+    ['transactions', 'PATCH', '/transactions/:id', 'Categoria (null remove), fornecedor, centro de custo, status, histórico', 'JWT + dono'],
+    ['chart-accounts', 'GET', '/companies/:companyId/chart-accounts?flat=', 'Árvore (ou lista flat) do Plano de Contas', 'JWT + empresa'],
+    ['chart-accounts', 'GET', '/companies/:companyId/chart-accounts/export?format=', 'Dump do cadastro (relatório fixo "Plano de Contas")', 'JWT + empresa'],
+    ['chart-accounts', 'POST', '/companies/:companyId/chart-accounts', 'Cria conta, validando ciclo e natureza', 'JWT + empresa'],
+    ['chart-accounts', 'PATCH', '/chart-accounts/:id', 'Atualização parcial (nome, código, pai, natureza)', 'JWT + dono'],
+    ['chart-accounts', 'DELETE', '/chart-accounts/:id', 'Exclui (bloqueado com subcontas ou categorias vinculadas)', 'JWT + dono'],
+    ['cost-centers', 'GET', '/companies/:companyId/cost-centers?search=', 'Lista, com busca por nome', 'JWT + empresa'],
+    ['cost-centers', 'GET', '/companies/:companyId/cost-centers/export?format=', 'Dump do cadastro (relatório fixo "Centro de Custo")', 'JWT + empresa'],
+    ['cost-centers', 'POST', '/companies/:companyId/cost-centers', 'Cria centro de custo', 'JWT + empresa'],
+    ['cost-centers', 'PATCH', '/cost-centers/:id', 'Atualização parcial', 'JWT + dono'],
+    ['cost-centers', 'DELETE', '/cost-centers/:id', 'Exclui (bloqueado com lançamentos vinculados)', 'JWT + dono'],
     ['classification-rules', 'GET', '/companies/:companyId/rules', 'Lista por prioridade', 'JWT + empresa'],
     ['classification-rules', 'POST', '/companies/:companyId/rules', 'Cria, validando alvo, regex e atribuíveis', 'JWT + empresa'],
     ['classification-rules', 'POST', '/companies/:companyId/rules/apply', 'Reaplica em pendentes sem categoria', 'JWT + empresa'],
@@ -1166,6 +1196,8 @@ flowchart TB
     ['classification-rules', 'DELETE', '/rules/:id', 'Exclui a regra', 'JWT + dono'],
     ['dfc', 'GET', '/companies/:companyId/dfc?year=', 'DFC do ano: grupos, saldos, unclassified', 'JWT + empresa'],
     ['dfc', 'GET', '/companies/:companyId/dfc/export?year=&format=', 'DFC em CSV ou XLSX', 'JWT + empresa'],
+    ['reports', 'GET', '/companies/:companyId/reports/chart-accounts?year=&natures=&costCenterId=&bankAccountId=', 'Árvore do Plano de Contas agregada, com poda por natureza', 'JWT + empresa'],
+    ['reports', 'GET', '/companies/:companyId/reports/chart-accounts/export?...&format=', 'Resumo em CSV ou XLSX', 'JWT + empresa'],
     ['dashboard', 'GET', '/companies/:companyId/dashboard/summary?year=', 'Entradas e saídas mensais e top categorias', 'JWT + empresa'],
   ];
   let apiMod = 'todos';
@@ -1189,7 +1221,7 @@ flowchart TB
     ['Importação', 'Uma conta inativa não recebe importação.', 'imports/imports.service.ts'],
     ['Importação', 'O saldo de abertura é o saldo antes do 1º lançamento; um CSV decrescente é reordenado antes de calcular.', 'parsers/csv-statement.parser.ts'],
     ['Importação', 'A importação é atômica. Uma falha nas regras depois do commit só é logada e não vira erro da requisição.', 'imports/imports.service.ts'],
-    ['Lançamento', 'A categoria atribuída precisa ser uma folha ativa da mesma empresa, mapeada a uma linha da DFC.', 'common/domain/assignable.ts'],
+    ['Lançamento', 'A categoria atribuída precisa ser uma folha ativa e não-agrupadora da mesma empresa — igual já valia pro Plano de Contas, sem exigir mais linha da DFC mapeada. Uma categoria com isGroup=true é rejeitada mesmo sem nenhuma subcategoria.', 'common/domain/assignable.ts'],
     ['Lançamento', 'O fornecedor/cliente precisa ser da mesma empresa.', 'common/domain/assignable.ts'],
     ['Lançamento', 'Remover a categoria limpa também categorySource e appliedRuleId.', 'transactions.service.ts'],
     ['Lançamento', 'IGNORADO e DUPLICADO ficam fora da DFC e do dashboard.', 'shared/enums.ts'],
@@ -1197,6 +1229,9 @@ flowchart TB
     ['Categoria', 'Uma folha que ganha a 1ª subcategoria vira agrupadora e perde a linha; isso é bloqueado se ela tem lançamentos ou regras.', 'categories.service.ts'],
     ['Categoria', 'O pai precisa ser da mesma empresa, e ciclos são recusados.', 'categories.service.ts'],
     ['Categoria', 'Não pode ser excluída com filhas, lançamentos ou regras; nesses casos, desative.', 'categories.service.ts'],
+    ['Categoria', 'A conta do Plano de Contas vinculada (opcional) precisa ser uma conta-folha ativa da mesma empresa, com natureza compatível com o tipo da categoria.', 'categories.service.ts'],
+    ['Plano de Contas', 'Mesmas regras de árvore da Categoria: sem ciclos, conta-pai sem categorias vinculadas antes de ganhar a 1ª subconta (perde a natureza), exclusão bloqueada com subcontas ou categorias.', 'chart-accounts.service.ts'],
+    ['Centro de Custo', 'Não pode ser excluído com lançamentos vinculados; nesse caso, desative.', 'cost-centers.service.ts'],
     ['Regra', 'É resolvida campo a campo, pela primeira regra que bate e define categoria e pela primeira que define fornecedor.', 'rule-matcher.ts'],
     ['Regra', 'Nunca sobrescreve o fornecedor escolhido à mão e só considera lançamentos PENDENTE sem categoria.', 'classification-rules.service.ts'],
     ['Regra', 'Precisa de pelo menos um alvo; a regex é validada ao salvar.', 'classification-rules.service.ts'],
@@ -1204,6 +1239,8 @@ flowchart TB
     ['DFC', 'Os saldos são o acumulado do fluxo classificado no ano, começando de zero, e não o saldo bancário.', 'dfc.service.ts'],
     ['DFC', 'O fluxo sem categoria ou em agrupadora aparece em "Não classificado", fora dos saldos.', 'dfc.service.ts'],
     ['DFC', 'Os valores são arredondados ao centavo em cada soma.', 'dfc.service.ts'],
+    ['Relatórios', 'São quatro relatórios fixos (não um pivot/matriz livre): Plano de Contas e Centro de Custo puxam direto dos respectivos cadastros; Entradas e Saídas puxam da grade de Lançamentos filtrada por crédito/débito — nunca uma árvore expansível. Montar indicador customizado é trabalho da controladoria.', 'apps/web/app/(app)/relatorios/page.tsx'],
+    ['Relatórios', 'Entradas e Saídas combinam filtros independentes (conta do Plano de Contas, centro de custo, histórico, mês, ano) pela mesma query de Lançamentos — nenhum é exclusivo, dá pra usar todos juntos.', 'transactions.service.ts'],
     ['Conta', 'Uma conta com extratos importados não pode ser excluída, só desativada.', 'bank-accounts.service.ts'],
     ['Cadastro', 'CNPJ da empresa e CPF/CNPJ do fornecedor são gravados só com dígitos, com dígito verificador validado.', 'common/validation/document.decorators.ts'],
     ['Acesso', 'Toda rota de empresa exige pertencer a ela; toda rota por :id verifica a empresa do recurso.', 'common/guards, common/auth'],
@@ -1234,8 +1271,8 @@ flowchart TB
 
   /* ---------- 13 ROADMAP ---------- */
   const PHASES = [
-    { t: 'Fase 1 · MVP', done: true, i: ['Import CSV/OFX', 'Grade, filtros e lote', 'Regras simples', 'DFC dinâmica', 'Dashboard e exportação', 'JWT + refresh, Google'] },
-    { t: 'Fase 2 · Inteligência e acesso', i: ['Sugestão por similaridade (IA)', 'Import XLSX', 'Auditoria e versionamento', 'RBAC por empresa', 'Centro de custo e projeto'] },
+    { t: 'Fase 1 · MVP', done: true, i: ['Import CSV/OFX', 'Grade, filtros e lote', 'Regras simples', 'DFC dinâmica', 'Dashboard e exportação', 'JWT + refresh, Google', 'Plano de Contas, Centro de Custo e Relatórios flexíveis'] },
+    { t: 'Fase 2 · Inteligência e acesso', i: ['Sugestão por similaridade (IA)', 'Import XLSX', 'Auditoria e versionamento', 'RBAC por empresa', 'Projeto como dimensão (Centro de Custo já entregue)', 'Regras automáticas setando centro de custo/plano de contas'] },
     { t: 'Fase 3 · Colaboração', i: ['Anexos (NF, boleto)', 'Comentários', 'Tags', 'Alertas de atípicos', 'PDF', 'API pública com chaves'] },
     { t: 'Fases 4–5 · BI e dashboards', i: ['Modelo estrela para Power BI', 'Waterfall e treemap', 'Saldo diário', 'Qualidade da conciliação', 'Busca global'] },
   ];
@@ -1262,11 +1299,16 @@ flowchart TB
     ['Competência', 'Ano e mês a que o lançamento pertence. Hoje vêm da data do lançamento.'],
     ['OFX', 'Open Financial Exchange, o formato de extrato dos bancos. A versão 1.x é SGML sem tags fechadas e a 2.x é XML.'],
     ['FITID', 'Identificador único que o banco dá a cada transação no OFX. É único por conta.'],
-    ['Folha / agrupadora', 'Uma folha é a categoria sem filhas, que recebe lançamentos e tem linha da DFC. A agrupadora só organiza a árvore.'],
+    ['Folha / agrupadora', 'Uma folha é a categoria sem filhas e não marcada isGroup, que recebe lançamentos (linha da DFC é opcional/legado, não exigida). A agrupadora só organiza a árvore e pode ser declarada como tal já na criação, antes mesmo de ter subcategorias.'],
     ['Dedupe hash', 'sha256 de conta, data, valor, descrição normalizada e ocorrência, que impede reinserir o mesmo lançamento.'],
     ['Tenant', 'Uma empresa no sistema. Os dados de um tenant nunca podem referenciar os de outro.'],
     ['Refresh rotation', 'A cada uso o refresh token é trocado por um novo; reutilizar um token antigo encerra todas as sessões.'],
     ['Não classificado', 'Fluxo do mês que ainda não está numa linha da DFC. Aparece à parte, fora dos saldos.'],
+    ['Plano de Contas', 'Árvore de contas contábeis própria da empresa (ChartAccount), independente da árvore de Categorias e da DFC. Alimenta a tela de Relatórios.'],
+    ['Natureza', 'Classificação da conta-folha do Plano de Contas: Receita, Custo, Despesa, Imposto, Investimento ou Financiamento. Mais granular que o tipo da Categoria.'],
+    ['Centro de Custo', 'Dimensão plana (sem hierarquia) atribuída manualmente a um lançamento, usada como filtro em Lançamentos e Relatórios.'],
+    ['Relatórios', 'Quatro relatórios fixos (Plano de Contas, Centro de Custo, Entradas, Saídas) — bases de dados simples e exportáveis, sem corte livre. Entradas/Saídas filtram os lançamentos por conta do Plano de Contas, centro de custo, histórico, mês e ano.'],
+    ['Histórico', 'Texto do lançamento que vem do banco na importação, mas o usuário pode editar/complementar na grade — um único campo, não um de histórico e outro de observação.'],
   ];
   $('#gloss').innerHTML = GLOSS.map((g) => `<div><dt>${g[0]}</dt><dd>${g[1]}</dd></div>`).join('');
 })();

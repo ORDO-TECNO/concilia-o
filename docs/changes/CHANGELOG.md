@@ -8,6 +8,10 @@ para um doc curto em `docs/changes/`. Convenção completa em
 
 ## Entradas
 
+- 2026-12-18 — feat(web): ajuda contextual por tela → [doc](2026-12-18-contextual-help.md)
+- 2026-12-18 — fix(categories): categoria não depende mais de linha da DFC pra ser usável → [doc](2026-12-18-categories-decouple-dfc.md)
+- 2026-12-18 — feat(web): relatórios fixos, plano de contas completo e CRUD completo nos cadastros → [doc](2026-12-18-reports-chart-accounts-crud.md)
+- 2026-12-11 — feat(shared): plano de contas, centro de custo e relatórios flexíveis → [doc](2026-12-11-reports-chart-accounts-cost-centers.md)
 - 2026-10-16 — feat(app): manual and Swagger served by the API, build entrypoint fix → [doc](2026-10-16-app-docs-served.md)
 - 2026-10-16 — chore(app): interactive project manual → [doc](2026-10-16-app-manual.md)
 - 2026-10-16 — fix(imports): dedupe of identical rows, balance lines, parser and counter fixes → [doc](2026-10-16-imports-correctness.md)

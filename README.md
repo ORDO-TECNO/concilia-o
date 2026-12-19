@@ -35,45 +35,66 @@ dos extratos bancários que ela já tem.
 
 ```mermaid
 flowchart LR
-  A["📥 Importar<br/><sub>CSV · OFX</sub>"] --> B["🏷️ Classificar<br/><sub>manual · lote · regras</sub>"]
+  A["📥 Importar + Lançamentos<br/><sub>CSV · OFX · grid, mesma tela</sub>"] --> B["🏷️ Classificar<br/><sub>manual · lote · regras</sub>"]
   B --> C["✅ Conciliar<br/><sub>status por lançamento</sub>"]
-  C --> D["📊 DFC<br/><sub>tabela dinâmica do ano</sub>"]
-  D --> E["📈 Dashboard<br/><sub>entradas × saídas</sub>"]
+  C --> R["📑 Relatórios<br/><sub>plano de contas · centro de custo · entradas · saídas</sub>"]
+  C --> E["📈 Dashboard<br/><sub>entradas × saídas</sub>"]
   style A fill:#e4ecf6,stroke:#1f3d61,color:#0f1b2d
   style B fill:#e4ecf6,stroke:#1f3d61,color:#0f1b2d
   style C fill:#e4ecf6,stroke:#1f3d61,color:#0f1b2d
-  style D fill:#dff3f0,stroke:#0b7f76,color:#0f1b2d
+  style R fill:#dff3f0,stroke:#0b7f76,color:#0f1b2d
   style E fill:#dff3f0,stroke:#0b7f76,color:#0f1b2d
 ```
 
-1. **Importar extratos.** O usuário envia um arquivo CSV ou OFX de uma conta
-   bancária ativa. O sistema lê os lançamentos (data, descrição, valor) e ignora
-   automaticamente o que já foi importado antes: mesma conta, data, valor e
-   descrição, ou o mesmo identificador único do banco, no caso do OFX.
-   Lançamentos idênticos dentro do mesmo extrato (ex: duas tarifas iguais no
-   mesmo dia) são movimentações distintas e entram os dois. Linhas informativas
-   de saldo ("SALDO ANTERIOR", "SALDO DO DIA"…) e lançamentos de valor zero não
-   são movimentação: são descartados e contados como "ignorados". Um OFX cuja
-   conta claramente não é a conta escolhida é recusado.
+1. **Importar extratos.** Na mesma tela de Lançamentos, numa aba "Importar", o
+   usuário envia um arquivo CSV ou OFX de uma conta bancária ativa. O sistema
+   lê os lançamentos (data, descrição, valor) e ignora automaticamente o que já
+   foi importado antes: mesma conta, data, valor e descrição, ou o mesmo
+   identificador único do banco, no caso do OFX. Lançamentos idênticos dentro
+   do mesmo extrato (ex: duas tarifas iguais no mesmo dia) são movimentações
+   distintas e entram os dois. Linhas informativas de saldo ("SALDO ANTERIOR",
+   "SALDO DO DIA"…) e lançamentos de valor zero não são movimentação: são
+   descartados e contados como "ignorados". Um OFX cuja conta claramente não é
+   a conta escolhida é recusado. CSV e OFX de bancos diferentes têm estruturas
+   diferentes; ambos os formatos são normalizados pelo sistema para o mesmo
+   layout interno (data, descrição, histórico, documento, valor) antes de virar
+   lançamento — por isso o grid de Lançamentos é sempre igual, não importa o
+   banco de origem.
 2. **Classificar cada lançamento.** Cada lançamento recebe uma categoria (ex:
    "Matéria-Prima", "Recebimentos de Clientes") e, opcionalmente, um fornecedor
    ou cliente. Isso pode ser feito à mão, em lote ou por regras (ex: "toda
    descrição que contenha 'ENERGISA' vai para Despesas Fixas"). A categoria vem
    da primeira regra ativa que bate e define categoria; o fornecedor/cliente,
-   da primeira que bate e define um.
+   da primeira que bate e define um. O histórico (vem pronto do banco na
+   importação) pode ser editado/complementado pelo usuário direto na grade —
+   um único campo, sem um segundo campo de "observação" ao lado.
 3. **Conciliar.** O usuário revisa a lista e marca o status de cada lançamento:
    pendente, conciliado, ignorado ou duplicado (identificado manualmente). O
    filtro "Sem categoria" é a fila do que falta classificar.
-4. **Gerar a DFC.** Com os lançamentos classificados, o sistema monta a
-   Demonstração do Fluxo de Caixa do ano, agrupada nas três áreas contábeis
-   (Operacional, Investimento e Financiamento) e mês a mês.
+4. **Consultar os Relatórios.** Cada categoria-folha pode opcionalmente ser
+   ligada a uma conta de um Plano de Contas próprio da empresa. A tela de
+   Relatórios oferece quatro relatórios fixos: **Plano de Contas** e
+   **Centro de Custo** (dump do cadastro), e **Entradas**/**Saídas** — os
+   lançamentos de crédito/débito do período, com filtros independentes e
+   opcionais (plano de contas, centro de custo, histórico, ano, mês). Todos
+   são bases de dados simples (cabeçalhos + linhas, sem pivot/matriz livre)
+   exportáveis em CSV/Excel. A montagem de indicadores e cortes analíticos
+   continua sendo trabalho da controladoria, fora do sistema — quem precisa
+   de indicadores rápidos usa o Dashboard (abaixo).
 5. **Visualizar no dashboard.** Gráficos com entradas, saídas e saldo ao longo
    do ano, e as categorias que mais movimentam.
 
 > [!NOTE]
+> **DFC.** A Demonstração do Fluxo de Caixa continua implementada (rota
+> `/dfc`, agregação e export), mas está temporariamente oculta do menu
+> enquanto o Plano de Contas e os Relatórios fixos (acima) amadurecem como a
+> forma principal de corte dos lançamentos.
+
+> [!NOTE]
 > **Multiempresa.** Um usuário pode ter acesso a mais de uma empresa, e todos os
-> dados (contas, categorias, lançamentos, regras) pertencem a uma empresa
-> específica. Nenhum dado de uma empresa pode referenciar o de outra.
+> dados (contas, categorias, plano de contas, centros de custo, lançamentos,
+> regras) pertencem a uma empresa específica. Nenhum dado de uma empresa pode
+> referenciar o de outra.
 
 ---
 
@@ -91,6 +112,8 @@ erDiagram
   User ||--o{ RefreshToken : "sessões"
   Company ||--o{ BankAccount : ""
   Company ||--o{ Category : ""
+  Company ||--o{ ChartAccount : ""
+  Company ||--o{ CostCenter : ""
   Company ||--o{ Party : ""
   Company ||--o{ ClassificationRule : ""
   BankAccount ||--o{ ImportBatch : "recebe"
@@ -99,6 +122,9 @@ erDiagram
   BankAccount ||--o{ Transaction : ""
   Category |o--o{ Category : "pai de"
   Category |o--o{ Transaction : "classifica"
+  ChartAccount |o--o{ ChartAccount : "pai de"
+  ChartAccount |o--o{ Category : "plano de contas (opcional)"
+  CostCenter |o--o{ Transaction : ""
   Party |o--o{ Transaction : ""
   Category |o--o{ ClassificationRule : "alvo"
   Party |o--o{ ClassificationRule : "alvo"
@@ -158,30 +184,84 @@ lançamentos dela. Desative-a.
 <details>
 <summary><b>🗂️ Categoria</b> · <code>Category</code></summary>
 
-Uma árvore de categorias usada para classificar lançamentos. Categorias-pai
-apenas agrupam (ex: "Despesas Operacionais"); só as categorias-folha recebem
-lançamentos e precisam estar mapeadas a uma linha da DFC.
+Uma árvore de classificação livre: categorias-pai (agrupadoras) apenas
+organizam (ex: crie "Despesas ADM" e coloque dentro dela o que fizer
+sentido); só as categorias-folha recebem lançamentos. Uma categoria pode ser
+declarada agrupadora **já na criação** (campo `isGroup`), sem precisar
+esperar ganhar a primeira subcategoria — assim "Despesas ADM" já nasce como
+pai, mesmo antes de ter filhas. **Não depende mais de linha da DFC** — a DFC
+está congelada (não recebe mais ajustes) e uma folha é atribuível só por ser
+folha ativa e não-agrupadora, igual já funciona no Plano de Contas. A linha
+da DFC continua existindo no modelo (campo legado, opcional) só pra quem
+ainda quer ver a DFC antiga coerente; ela não bloqueia nada.
 
 | Campo | Tipo | Notas |
 |---|---|---|
 | nome | 🟦 | |
-| tipo | 🟦 | Receita, Despesa, Investimento, Financiamento |
+| tipo | 🟦 | Receita, Despesa, Investimento, Financiamento — também controla quais naturezas do Plano de Contas essa categoria pode linkar |
 | categoria-pai | 🟦 | opcional |
-| linha da DFC | 🟦 | obrigatória nas folhas que recebem lançamentos, nula nas categorias-pai |
+| agrupadora (`isGroup`) | 🟦 | declarável na criação ou herdada automaticamente ao ganhar a 1ª subcategoria; zera conta do plano e linha da DFC quando marcada |
+| conta do Plano de Contas | 🟦 | opcional, só em categorias não-agrupadoras — é o vínculo que alimenta a tela de Relatórios |
+| linha da DFC | 🟦 | legado/opcional, nula por padrão; não é mais exigida pra a categoria ser usável |
 | ativa | 🟦 | |
-| grupos, seções e subtotais da DFC | 🟩 | não são categorias: são calculados a partir do mapeamento categoria → linha da DFC ([`dfc-structure.ts`](packages/shared/src/dfc-structure.ts)) |
+| grupos, seções e subtotais da DFC | 🟩 | não são categorias: são calculados a partir do mapeamento categoria → linha da DFC ([`dfc-structure.ts`](packages/shared/src/dfc-structure.ts)), quando existe |
 
 **Regras:**
-- A linha da DFC precisa ser compatível com o tipo: Receita vai para as
-  entradas operacionais, Despesa para as saídas operacionais, Investimento para
-  o grupo Investimento e Financiamento para o grupo Financiamento.
-- Uma folha que ganha a primeira subcategoria vira agrupadora e perde a linha da
-  DFC. Por isso, isso só é permitido se ela ainda não tiver lançamentos nem
-  regras apontando para ela.
+- Uma categoria agrupadora (declarada ou que ganhou a primeira subcategoria)
+  não recebe lançamento nem regra — mesmo sem nenhuma subcategoria ainda.
+  Tentar atribuí-la é rejeitado com 400.
+- Uma folha que ganha a primeira subcategoria vira agrupadora automaticamente.
+  Por isso, isso só é permitido se ela ainda não tiver lançamentos nem regras
+  apontando para ela.
 - A categoria-pai precisa ser da mesma empresa, e mover uma categoria para baixo
   de uma das suas descendentes (ciclo) é recusado.
 - A exclusão só é permitida sem subcategorias, lançamentos ou regras. Nos outros
   casos, desative a categoria: ela some das listas e o histórico fica.
+- Se uma linha da DFC for informada, ela precisa ser compatível com o tipo
+  (regra antiga, mantida só pra não deixar a DFC incoerente caso alguém ainda
+  a preencha — mas não é obrigatória).
+
+</details>
+
+<details>
+<summary><b>📘 Plano de Contas</b> · <code>ChartAccount</code></summary>
+
+Uma árvore de contas contábeis própria da empresa, independente da árvore de
+Categorias e da DFC. Alimenta a tela de Relatórios: cada categoria-folha pode,
+opcionalmente, apontar para uma conta-folha deste plano. Contas-pai apenas
+agrupam; só as contas-folha recebem o link de uma categoria e têm natureza.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| código | 🟦 | opcional, ex: `3.1.01` |
+| nome | 🟦 | |
+| conta-pai | 🟦 | opcional |
+| natureza | 🟦 | Receita, Custo, Despesa, Imposto, Investimento ou Financiamento — obrigatória nas folhas, nula nas contas-pai |
+| ativa | 🟦 | |
+
+**Regras:** mesmas da árvore de Categorias — uma conta-pai precisa estar livre
+de categorias vinculadas antes de ganhar a primeira subconta (e perde a
+natureza ao virar agrupadora); mover uma conta para baixo de uma descendente
+(ciclo) é recusado; exclusão só é permitida sem subcontas nem categorias
+vinculadas (desative, nesse caso).
+
+</details>
+
+<details>
+<summary><b>🏷️ Centro de Custo</b> · <code>CostCenter</code></summary>
+
+Uma dimensão simples (sem hierarquia) para marcar lançamentos — ex:
+"Administrativo", "Comercial", "Produção". Usado como filtro em Lançamentos e
+em Relatórios.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| nome | 🟦 | |
+| código | 🟦 | opcional |
+| ativo | 🟦 | |
+
+**Regras:** um centro de custo com lançamentos vinculados não pode ser
+excluído — desative-o em vez disso.
 
 </details>
 
@@ -231,20 +311,22 @@ lançamento.
 | Campo | Tipo | Notas |
 |---|---|---|
 | data, data de liquidação | 🟦 | do arquivo; a liquidação, quando informada |
-| descrição, histórico, documento | 🟦 | do arquivo |
+| descrição, documento | 🟦 | do arquivo |
+| histórico | 🟦 | vem do arquivo na importação, mas o usuário pode editar/complementar — um único campo, não um campo de histórico mais um de observação |
 | valor | 🟦 | positivo para crédito, negativo para débito |
 | tipo | 🟦 | crédito/débito |
 | saldo após o lançamento | 🟦 | quando o extrato informa |
 | origem, `fitId` | 🟦 | `fitId` só em OFX |
 | categoria, fornecedor/cliente | 🟦 | por ação do usuário ou do motor de regras |
+| centro de custo | 🟦 | opcional, só atribuído manualmente (inline ou em lote) |
 | status de conciliação | 🟦 | pendente, conciliado, ignorado, duplicado |
 | origem da classificação, regra aplicada | 🟦 | manual ou por regra |
 | ano e mês de competência | 🟩 | extraídos da data do lançamento |
 | hash de deduplicação | 🟩 | conta + data + valor + descrição normalizada + ordem da ocorrência dentro do extrato |
 
 **Regras:** a categoria atribuída (à mão, em lote ou por regra) tem de ser uma
-categoria-folha ativa da mesma empresa, mapeada a uma linha da DFC. O
-fornecedor/cliente também tem de ser da mesma empresa. Remover a categoria limpa
+categoria-folha ativa da mesma empresa — não precisa mais ter linha da DFC
+mapeada. O fornecedor/cliente também tem de ser da mesma empresa. Remover a categoria limpa
 também a origem da classificação. Lançamentos ignorados ou duplicados não entram
 na DFC nem no dashboard.
 
@@ -309,6 +391,29 @@ flowchart TB
   C -- não --> U[Não classificado]
   C -- sim --> L[Linha da DFC] --> S[Seção] --> G[Grupo] --> N[Fluxo líquido] --> B[Saldo acumulado]
 ```
+
+</details>
+
+<details>
+<summary><b>📑 Relatórios</b> · três relatórios fixos (não armazenados)</summary>
+
+A tela de Relatórios **não é uma ferramenta de corte livre** — são quatro
+relatórios prontos, cada um uma base de dados simples (cabeçalhos + linhas,
+exportável em CSV/Excel), sem árvore pra abrir/fechar nem pivot. A ideia é
+dar a base de dados completa pro usuário, sem substituir o trabalho de quem
+monta indicador (a controladoria — que usa o Dashboard pra uma visão rápida):
+
+- **Plano de Contas** — puxa direto do cadastro de Plano de Contas (código,
+  nome, natureza/pai, ativo).
+- **Centro de Custo** — puxa direto do cadastro de Centro de Custo (código,
+  nome, ativo).
+- **Saídas** e **Entradas** — puxam da grade de Lançamentos, filtradas por
+  tipo (débito/crédito). Cada uma tem os mesmos filtros opcionais e
+  independentes: uma conta específica do Plano de Contas (via
+  `Category.chartAccountId`) ou todas, um centro de custo específico ou
+  todos, busca por histórico, ano e mês. Reaproveita a mesma
+  listagem/exportação de Lançamentos — dá pra combinar todos os filtros (ex:
+  só "Vendas de Produtos" no centro de custo "Administrativo" em março).
 
 </details>
 
