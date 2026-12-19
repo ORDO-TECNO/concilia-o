@@ -5,6 +5,8 @@ const SECTIONS = [
   { href: '/cadastros/empresas', title: 'Empresas', description: 'Empresas cadastradas e vínculo com seu usuário' },
   { href: '/cadastros/contas', title: 'Contas bancárias', description: 'Bancos, agências e contas da empresa atual' },
   { href: '/cadastros/categorias', title: 'Categorias', description: 'Plano de categorias e mapeamento com o DFC' },
+  { href: '/cadastros/plano-de-contas', title: 'Plano de Contas', description: 'Árvore contábil usada pelos Relatórios' },
+  { href: '/cadastros/centros-de-custo', title: 'Centros de custo', description: 'Dimensão de filtro e classificação dos lançamentos' },
   { href: '/cadastros/fornecedores', title: 'Fornecedores e clientes', description: 'Cadastro de favorecidos' },
 ];
 

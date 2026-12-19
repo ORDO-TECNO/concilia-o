@@ -7,12 +7,14 @@ import {
   useCreateBankAccount,
   useDeleteBankAccount,
   useUpdateBankAccount,
+  type BankAccount,
 } from '@/lib/hooks/use-bank-accounts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { HelpDialog } from '@/components/ui/help-dialog';
 import {
   Dialog,
   DialogContent,
@@ -22,14 +24,31 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 
+interface FormState {
+  bankName: string;
+  bankCode: string;
+  agencia: string;
+  conta: string;
+  contaDigito: string;
+  apelido: string;
+}
+
+function emptyForm(): FormState {
+  return { bankName: '', bankCode: '', agencia: '', conta: '', contaDigito: '', apelido: '' };
+}
+
 export default function ContasPage() {
   const { currentCompanyId } = useAuth();
   const { data: accounts, isLoading } = useBankAccounts(currentCompanyId);
   const createAccount = useCreateBankAccount(currentCompanyId);
-  const deleteAccount = useDeleteBankAccount(currentCompanyId);
   const updateAccount = useUpdateBankAccount(currentCompanyId);
-  const [open, setOpen] = React.useState(false);
-  const [form, setForm] = React.useState({ bankName: '', bankCode: '', agencia: '', conta: '', apelido: '' });
+  const deleteAccount = useDeleteBankAccount(currentCompanyId);
+
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [createForm, setCreateForm] = React.useState<FormState>(emptyForm());
+
+  const [editing, setEditing] = React.useState<BankAccount | null>(null);
+  const [editForm, setEditForm] = React.useState<FormState>(emptyForm());
 
   if (!currentCompanyId) {
     return <p className="text-sm text-muted-foreground">Selecione uma empresa no topo da página.</p>;
@@ -37,16 +56,49 @@ export default function ContasPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    await createAccount.mutateAsync(form);
-    setForm({ bankName: '', bankCode: '', agencia: '', conta: '', apelido: '' });
-    setOpen(false);
+    await createAccount.mutateAsync(createForm);
+    setCreateForm(emptyForm());
+    setCreateOpen(false);
+  }
+
+  function openEdit(acc: BankAccount) {
+    setEditing(acc);
+    setEditForm({
+      bankName: acc.bankName ?? '',
+      bankCode: acc.bankCode ?? '',
+      agencia: acc.agencia ?? '',
+      conta: acc.conta,
+      contaDigito: acc.contaDigito ?? '',
+      apelido: acc.apelido ?? '',
+    });
+  }
+
+  async function handleEditSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    await updateAccount.mutateAsync({ id: editing.id, input: editForm });
+    setEditing(null);
+  }
+
+  function handleDelete(id: string, label: string) {
+    if (!confirm(`Excluir a conta "${label}"? Esta ação não pode ser desfeita.`)) return;
+    deleteAccount.mutate(id);
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Contas bancárias</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <div className="flex items-center gap-1">
+          <h1 className="text-xl font-semibold">Contas bancárias</h1>
+          <HelpDialog title="Como funciona Contas bancárias">
+            <ul>
+              <li>Cada conta cadastrada aqui é de onde você importa extratos (CSV ou OFX) na aba Importar.</li>
+              <li>Apelido ajuda a identificar a conta nas telas de Importar e Lançamentos.</li>
+              <li>Pra excluir uma conta com extratos já importados, desative em vez de excluir.</li>
+            </ul>
+          </HelpDialog>
+        </div>
+        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
             <Button>Nova conta</Button>
           </DialogTrigger>
@@ -60,24 +112,24 @@ export default function ContasPage() {
                   <Label htmlFor="bankName">Banco</Label>
                   <Input
                     id="bankName"
-                    value={form.bankName}
-                    onChange={(e) => setForm((f) => ({ ...f, bankName: e.target.value }))}
+                    value={createForm.bankName}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, bankName: e.target.value }))}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="bankCode">Código (FEBRABAN)</Label>
                   <Input
                     id="bankCode"
-                    value={form.bankCode}
-                    onChange={(e) => setForm((f) => ({ ...f, bankCode: e.target.value }))}
+                    value={createForm.bankCode}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, bankCode: e.target.value }))}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="agencia">Agência</Label>
                   <Input
                     id="agencia"
-                    value={form.agencia}
-                    onChange={(e) => setForm((f) => ({ ...f, agencia: e.target.value }))}
+                    value={createForm.agencia}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, agencia: e.target.value }))}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -85,8 +137,8 @@ export default function ContasPage() {
                   <Input
                     id="conta"
                     required
-                    value={form.conta}
-                    onChange={(e) => setForm((f) => ({ ...f, conta: e.target.value }))}
+                    value={createForm.conta}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, conta: e.target.value }))}
                   />
                 </div>
               </div>
@@ -94,8 +146,8 @@ export default function ContasPage() {
                 <Label htmlFor="apelido">Apelido</Label>
                 <Input
                   id="apelido"
-                  value={form.apelido}
-                  onChange={(e) => setForm((f) => ({ ...f, apelido: e.target.value }))}
+                  value={createForm.apelido}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, apelido: e.target.value }))}
                 />
               </div>
               <DialogFooter>
@@ -144,6 +196,9 @@ export default function ContasPage() {
                 </Badge>
               </TableCell>
               <TableCell className="whitespace-nowrap">
+                <Button variant="ghost" size="sm" onClick={() => openEdit(acc)}>
+                  Editar
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -155,7 +210,7 @@ export default function ContasPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => deleteAccount.mutate(acc.id)}
+                  onClick={() => handleDelete(acc.id, acc.apelido ?? acc.conta)}
                   disabled={deleteAccount.isPending}
                 >
                   Excluir
@@ -165,6 +220,72 @@ export default function ContasPage() {
           ))}
         </TableBody>
       </Table>
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar conta bancária</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-bankName">Banco</Label>
+                <Input
+                  id="edit-bankName"
+                  value={editForm.bankName}
+                  onChange={(e) => setEditForm((f) => ({ ...f, bankName: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-bankCode">Código (FEBRABAN)</Label>
+                <Input
+                  id="edit-bankCode"
+                  value={editForm.bankCode}
+                  onChange={(e) => setEditForm((f) => ({ ...f, bankCode: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-agencia">Agência</Label>
+                <Input
+                  id="edit-agencia"
+                  value={editForm.agencia}
+                  onChange={(e) => setEditForm((f) => ({ ...f, agencia: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-conta">Conta</Label>
+                <Input
+                  id="edit-conta"
+                  required
+                  value={editForm.conta}
+                  onChange={(e) => setEditForm((f) => ({ ...f, conta: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-contaDigito">Dígito</Label>
+                <Input
+                  id="edit-contaDigito"
+                  value={editForm.contaDigito}
+                  onChange={(e) => setEditForm((f) => ({ ...f, contaDigito: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-apelido">Apelido</Label>
+              <Input
+                id="edit-apelido"
+                value={editForm.apelido}
+                onChange={(e) => setEditForm((f) => ({ ...f, apelido: e.target.value }))}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="submit" disabled={updateAccount.isPending}>
+                {updateAccount.isPending ? 'Salvando...' : 'Salvar'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
