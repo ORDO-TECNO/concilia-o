@@ -1,22 +1,22 @@
 import { toCategoryOptions } from './categories';
 
 describe('toCategoryOptions', () => {
-  it('indenta por nível e só permite selecionar folhas com linha da DFC', () => {
+  it('indenta por nível e só permite selecionar folhas que não são agrupadoras', () => {
     const options = toCategoryOptions([
       {
         id: 'g',
         name: 'Despesas',
-        dfcLine: null,
+        isGroup: false,
         children: [
-          { id: 'f', name: 'Folha', dfcLine: 'FOLHA', children: [] },
-          { id: 'x', name: 'Sem linha', dfcLine: null, children: [] },
+          { id: 'f', name: 'Folha', isGroup: false, children: [] },
+          { id: 'x', name: 'Agrupadora vazia', isGroup: true, children: [] },
         ],
       },
     ]);
     expect(options).toEqual([
       { id: 'g', label: 'Despesas', depth: 0, selectable: false },
       { id: 'f', label: '— Folha', depth: 1, selectable: true },
-      { id: 'x', label: '— Sem linha', depth: 1, selectable: false },
+      { id: 'x', label: '— Agrupadora vazia', depth: 1, selectable: false },
     ]);
   });
 });

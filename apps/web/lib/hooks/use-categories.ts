@@ -9,7 +9,9 @@ export interface CategoryNode {
   parentId: string | null;
   name: string;
   kind: CategoryKind;
+  isGroup: boolean;
   dfcLine: DFCLine | null;
+  chartAccountId: string | null;
   isActive: boolean;
   children: CategoryNode[];
 }
@@ -18,7 +20,9 @@ export interface CategoryInput {
   parentId?: string | null;
   name: string;
   kind: CategoryKind;
+  isGroup?: boolean;
   dfcLine?: DFCLine | null;
+  chartAccountId?: string | null;
 }
 
 export function useCategoryTree(companyId: string | null) {

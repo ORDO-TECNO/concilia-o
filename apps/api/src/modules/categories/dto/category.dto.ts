@@ -15,10 +15,21 @@ export class CategoryDto {
   @IsEnum(CategoryKind)
   kind: CategoryKind;
 
+  /** Declara a categoria como agrupadora já na criação — não recebe lançamentos mesmo sem subcategorias ainda. */
+  @IsOptional()
+  @IsBoolean()
+  isGroup?: boolean;
+
+  /** Legado/opcional — a DFC está congelada, não é exigida pra a categoria ser usável. */
   @IsOptional()
   @ApiPropertyOptional({ enum: DFCLine })
   @IsEnum(DFCLine)
   dfcLine?: DFCLine;
+
+  /** Link opcional para uma conta-folha do Plano de Contas (relatórios flexíveis, independente da DFC acima). */
+  @IsOptional()
+  @IsUUID()
+  chartAccountId?: string;
 }
 
 /** PATCH: todos os campos opcionais; `isActive` permite desativar em vez de excluir. */

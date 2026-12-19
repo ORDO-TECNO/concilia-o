@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Category, CategoryKind, DFCLine } from '@prisma/client';
-import { isDfcLineAllowedForKind } from '@conciliacao/shared';
+import { isDfcLineAllowedForKind, isNatureAllowedForKind } from '@conciliacao/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertUserBelongsToCompany } from '../../common/auth/company-membership';
+import { assertAssignableChartAccount } from '../../common/domain/assignable';
 import { CategoryDto, UpdateCategoryDto } from './dto/category.dto';
 
 interface CategoryNode extends Category {
@@ -40,6 +41,18 @@ export class CategoriesService {
     }
   }
 
+  /** Mesma ideia de assertKindMatchesLine, aplicada à conta do Plano de Contas. */
+  private async assertKindMatchesNature(kind: CategoryKind, chartAccountId: string | null | undefined) {
+    if (!chartAccountId) return;
+    const account = await this.prisma.chartAccount.findUnique({
+      where: { id: chartAccountId },
+      select: { nature: true },
+    });
+    if (account?.nature && !isNatureAllowedForKind(kind, account.nature)) {
+      throw new BadRequestException('A conta do plano de contas escolhida não é compatível com o tipo da categoria');
+    }
+  }
+
   /**
    * Só folhas recebem lançamentos e só folhas têm linha da DFC. Uma folha que
    * ganha a primeira subcategoria vira agrupadora: não pode ter lançamentos
@@ -63,7 +76,10 @@ export class CategoriesService {
   }
 
   private async demoteToGroup(parentId: string) {
-    await this.prisma.category.update({ where: { id: parentId }, data: { dfcLine: null } });
+    await this.prisma.category.update({
+      where: { id: parentId },
+      data: { isGroup: true, dfcLine: null, chartAccountId: null },
+    });
   }
 
   /**
@@ -88,7 +104,17 @@ export class CategoriesService {
   }
 
   async create(companyId: string, dto: CategoryDto) {
-    this.assertKindMatchesLine(dto.kind, dto.dfcLine);
+    // Agrupadora declarada na criação não carrega link nenhum — mesma
+    // limpeza que demoteToGroup faz quando a promoção é automática.
+    const isGroup = dto.isGroup ?? false;
+    const dfcLine = isGroup ? null : (dto.dfcLine ?? null);
+    const chartAccountId = isGroup ? null : (dto.chartAccountId ?? null);
+
+    this.assertKindMatchesLine(dto.kind, dfcLine);
+    if (chartAccountId) {
+      await assertAssignableChartAccount(this.prisma, companyId, chartAccountId);
+      await this.assertKindMatchesNature(dto.kind, chartAccountId);
+    }
     if (dto.parentId) {
       await this.assertValidParent(companyId, dto.parentId);
       await this.demoteToGroup(dto.parentId);
@@ -99,7 +125,9 @@ export class CategoriesService {
         parentId: dto.parentId ?? null,
         name: dto.name,
         kind: dto.kind,
-        dfcLine: dto.dfcLine ?? null,
+        isGroup,
+        dfcLine,
+        chartAccountId,
       },
     });
   }
@@ -109,10 +137,20 @@ export class CategoriesService {
     if (!category) throw new NotFoundException('Categoria não encontrada');
     await assertUserBelongsToCompany(this.prisma, userId, category.companyId);
 
-    this.assertKindMatchesLine(
-      dto.kind ?? category.kind,
-      dto.dfcLine !== undefined ? dto.dfcLine : category.dfcLine,
-    );
+    const kind = dto.kind ?? category.kind;
+    const isGroup = dto.isGroup !== undefined ? dto.isGroup : category.isGroup;
+    const dfcLine = isGroup ? null : dto.dfcLine !== undefined ? dto.dfcLine : category.dfcLine;
+    const chartAccountId = isGroup
+      ? null
+      : dto.chartAccountId !== undefined
+        ? dto.chartAccountId
+        : category.chartAccountId;
+
+    this.assertKindMatchesLine(kind, dfcLine);
+    if (chartAccountId) {
+      await assertAssignableChartAccount(this.prisma, category.companyId, chartAccountId);
+      await this.assertKindMatchesNature(kind, chartAccountId);
+    }
     if (dto.parentId === id) {
       throw new BadRequestException('Uma categoria não pode ser pai de si mesma');
     }
@@ -127,7 +165,9 @@ export class CategoriesService {
       data: {
         name: dto.name,
         kind: dto.kind,
-        dfcLine: dto.dfcLine,
+        isGroup,
+        dfcLine,
+        chartAccountId,
         parentId: dto.parentId,
         isActive: dto.isActive,
       },

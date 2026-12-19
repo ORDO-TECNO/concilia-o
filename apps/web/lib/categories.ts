@@ -1,9 +1,7 @@
-import type { DFCLine } from '@conciliacao/shared';
-
 interface CategoryTreeNode {
   id: string;
   name: string;
-  dfcLine: DFCLine | null;
+  isGroup: boolean;
   children: CategoryTreeNode[];
 }
 
@@ -11,7 +9,7 @@ export interface CategoryOption {
   id: string;
   label: string;
   depth: number;
-  /** Só folhas com linha da DFC recebem lançamentos/regras (a API rejeita o resto). */
+  /** Só folhas não-agrupadoras recebem lançamentos/regras (a API rejeita o resto). */
   selectable: boolean;
 }
 
@@ -22,7 +20,7 @@ export function toCategoryOptions(nodes: CategoryTreeNode[] = [], depth = 0): Ca
       id: n.id,
       label: `${'— '.repeat(depth)}${n.name}`,
       depth,
-      selectable: n.children.length === 0 && n.dfcLine !== null,
+      selectable: n.children.length === 0 && !n.isGroup,
     },
     ...toCategoryOptions(n.children, depth + 1),
   ]);
