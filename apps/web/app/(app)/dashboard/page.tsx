@@ -10,6 +10,7 @@ import { MonthlyFlowChart } from '@/components/dashboard/monthly-flow-chart';
 import { MonthlyBalanceChart } from '@/components/dashboard/monthly-balance-chart';
 import { CategoryPieChart } from '@/components/dashboard/category-pie-chart';
 import { TopCategoriesList } from '@/components/dashboard/top-categories-list';
+import { HelpDialog } from '@/components/ui/help-dialog';
 import { formatBRL } from '@conciliacao/shared';
 
 function KpiCard({
@@ -86,7 +87,16 @@ export default function DashboardPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-base-content">Dashboard</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="text-xl font-semibold text-base-content">Dashboard</h1>
+            <HelpDialog title="Como funciona Dashboard">
+              <ul>
+                <li>Gráficos do ano selecionado: receitas x despesas por mês, saldo mensal e distribuição por categoria.</li>
+                <li>Usa a mesma exclusão de status da DFC — lançamentos ignorados ou duplicados ficam fora dos números.</li>
+                <li>Pra filtrar um recorte específico (plano de contas, centro de custo, histórico), use os Relatórios.</li>
+              </ul>
+            </HelpDialog>
+          </div>
           <p className="text-sm text-muted-foreground">Panorama financeiro do ano selecionado</p>
         </div>
         <div className="w-32">

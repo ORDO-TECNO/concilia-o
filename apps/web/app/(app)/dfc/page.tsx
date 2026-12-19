@@ -6,6 +6,7 @@ import { useDfcReport } from '@/lib/hooks/use-dfc';
 import { DfcPivotTable } from '@/components/dfc/dfc-pivot-table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
+import { HelpDialog } from '@/components/ui/help-dialog';
 import { downloadFile } from '@/lib/api-client';
 
 export default function DfcPage() {
@@ -30,7 +31,19 @@ export default function DfcPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-base-content">Demonstração do fluxo de caixa</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="text-xl font-semibold text-base-content">Demonstração do fluxo de caixa</h1>
+            <HelpDialog title="Como funciona a DFC">
+              <ul>
+                <li>Agrupa lançamentos classificados em Operacional, Investimento e Financiamento, mês a mês.</li>
+                <li>O saldo é o fluxo acumulado a partir de zero no ano — não é o saldo bancário real da conta.</li>
+                <li>
+                  Esta tela está congelada: não recebe mais ajustes. Pra corte livre por plano de contas, centro
+                  de custo, histórico etc., use os Relatórios.
+                </li>
+              </ul>
+            </HelpDialog>
+          </div>
           <p className="text-sm text-muted-foreground">DFC consolidada por mês e categoria</p>
         </div>
         <div className="flex items-center gap-2">
